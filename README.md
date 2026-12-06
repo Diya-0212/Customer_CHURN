@@ -60,22 +60,3 @@ The saved `.joblib`/`.keras` files should be loaded with the same library versio
 Models with higher recall (Decision Tree, SVM) catch more churners but wrongly flag many more loyal customers.
 These numbers were reproducible across two consecutive runs on the same machine; small differences (especially for the ANN) are possible on other machines or library versions.
 
-## What was fixed compared with the original project
-
-- **Test-set leakage in the ANN:** the original notebook passed the *test set* as `validation_data` for early stopping. The ANN now uses a validation slice of the training data.
-- **Artifact clash:** `salaryregression.ipynb` overwrote `scaler.pkl`, `label_encoder_gender.pkl` and `onehot_encoder_geo.pkl` with versions fitted for a different task (it removes `EstimatedSalary` and keeps `Exited`, yet still has 12 columns, so no error would be raised). The new workflow keeps its own artifacts in `artifacts/`.
-- **Unseen categories:** the original `OneHotEncoder()` had no `handle_unknown`, so a new category would crash the app. Fixed.
-- `app.py` defaults (e.g. credit score 0, age slider starting at 18) were replaced with realistic defaults and ranges.
-
-The original ANN architecture (64 → 32 → 1, Adam lr 0.01) is unchanged.
-
-## Legacy files
-
-`experiments.ipynb`, `prediction.ipynb` and `salaryregression.ipynb` are kept as they were, but the app no longer uses `model.h5`, `scaler.pkl`, `label_encoder_gender.pkl` or `onehot_encoder_geo.pkl`.
-`prediction.ipynb` still needs those old files to run.
-
-## Limitations
-
-One static snapshot of 10,000 customers, limited features (no transactions or service history), imbalanced target,
-a fixed 0.5 threshold, light hyperparameter tuning, and correlation rather than causation. Gender and Geography are used as features,
-which a real deployment would need to review for fairness. Predictions are estimates, not guarantees.
