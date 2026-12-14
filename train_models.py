@@ -1,5 +1,4 @@
-"""Train and evaluate all churn models, then save artifacts for the Streamlit app.
-
+"""
 Run:  python train_models.py
 """
 import warnings
@@ -28,9 +27,8 @@ ART = BASE / "artifacts"
 ART.mkdir(exist_ok=True)
 SEED = 42
 
-# ---------------------------------------------------------------- data
 df = pd.read_csv(DATA_PATH)
-# RowNumber, CustomerId, Surname are identifiers: they carry no predictive information
+# RowNumber, CustomerId, Surname are identifiers
 df = df.drop(columns=["RowNumber", "CustomerId", "Surname"])
 X = df.drop(columns="Exited")
 y = df["Exited"]
@@ -39,7 +37,7 @@ NUMERIC = ["CreditScore", "Age", "Tenure", "Balance", "NumOfProducts", "Estimate
 CATEGORICAL = ["Geography", "Gender"]
 BINARY = ["HasCrCard", "IsActiveMember"]  # already 0/1, passed through unchanged
 
-# One stratified split, shared by every model. The test set is only used for the final report.
+# One stratified split, shared by every model. 
 X_train, X_test, y_train, y_test = train_test_split(
     X, y, test_size=0.2, stratify=y, random_state=SEED)
 print(f"Train: {X_train.shape}, Test: {X_test.shape}")
@@ -47,7 +45,6 @@ print(f"Churn rate  train={y_train.mean():.4f}  test={y_test.mean():.4f}")
 
 
 def make_preprocessor():
-    # Fitted on training data only (inside Pipeline / inside each CV fold)
     return ColumnTransformer([
         ("num", StandardScaler(), NUMERIC),
         ("cat", OneHotEncoder(handle_unknown="ignore", sparse_output=False), CATEGORICAL),
@@ -55,8 +52,6 @@ def make_preprocessor():
     ])
 
 
-# ---------------------------------------------------------------- classical models
-# class_weight="balanced" because only ~20% of customers churn
 classical_models = {
     "Logistic Regression": LogisticRegression(max_iter=1000, class_weight="balanced", random_state=SEED),
     "Decision Tree": DecisionTreeClassifier(max_depth=5, min_samples_leaf=20,
@@ -91,27 +86,23 @@ results, cv_auc = {}, {}
 
 for name, pipe in pipelines.items():
     print(f"\nTraining {name} ...")
-    # 5-fold CV on the TRAINING data only -> used to pick the recommended model
     cv_auc[name] = cross_val_score(pipe, X_train, y_train, cv=cv, scoring="roc_auc").mean()
     pipe.fit(X_train, y_train)
     results[name] = evaluate(name, y_test, pipe.predict(X_test), pipe.predict_proba(X_test)[:, 1])
     joblib.dump(pipe, ART / f"{name.split(' (')[0].lower().replace(' ', '_')}.joblib")
 
-# feature importance for the tree-based models
 for name in ["Decision Tree", "Random Forest"]:
     pipe = pipelines[name]
     names = [n.split("__")[1] for n in pipe.named_steps["prep"].get_feature_names_out()]
     results[name]["feature_importance"] = dict(zip(names, pipe.named_steps["model"].feature_importances_))
 
-# ---------------------------------------------------------------- ANN (kept from the original project)
-import tensorflow as tf  # noqa: E402
-from tensorflow import keras  # noqa: E402
+import tensorflow as tf 
+from tensorflow import keras 
 
 keras.utils.set_random_seed(SEED)
 
 
 def build_ann(n_features):
-    # Same architecture as the original experiments.ipynb: 64 -> 32 -> 1 (sigmoid), Adam lr=0.01
     model = keras.Sequential([
         keras.layers.Input(shape=(n_features,)),
         keras.layers.Dense(64, activation="relu"),
@@ -124,9 +115,8 @@ def build_ann(n_features):
 
 
 def fit_ann(X_arr, y_arr):
-    # Early stopping watches a validation slice of the TRAINING data (the original used the test set)
     n_neg, n_pos = np.bincount(y_arr)
-    class_weight = {0: len(y_arr) / (2 * n_neg), 1: len(y_arr) / (2 * n_pos)}  # same as "balanced"
+    class_weight = {0: len(y_arr) / (2 * n_neg), 1: len(y_arr) / (2 * n_pos)}  
     model = build_ann(X_arr.shape[1])
     stop = keras.callbacks.EarlyStopping(monitor="val_loss", patience=10, restore_best_weights=True)
     model.fit(X_arr, y_arr, validation_split=0.15, epochs=100, batch_size=32,
@@ -150,14 +140,11 @@ results["ANN"] = evaluate("ANN", y_test, (ann_proba >= 0.5).astype(int), ann_pro
 ann_model.save(ART / "ann_model.keras")
 joblib.dump(ann_prep, ART / "ann_preprocessor.joblib")
 
-# ---------------------------------------------------------------- comparison + recommendation
+
 table = pd.DataFrame([r["metrics"] for r in results.values()]).set_index("Model")
 table["CV ROC-AUC (train)"] = pd.Series(cv_auc)
 table = table.sort_values("CV ROC-AUC (train)", ascending=False)
 
-# Recommendation rule (decided before looking at test results):
-# highest 5-fold CV ROC-AUC on the training data. ROC-AUC does not depend on the 0.5 threshold and is
-# reliable with imbalanced classes. The test set is NOT used to choose.
 recommended = table.index[0]
 
 joblib.dump({
