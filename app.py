@@ -1,7 +1,4 @@
-"""Customer Churn Analytics dashboard.
 
-Run order:  python train_models.py   then   streamlit run app.py
-"""
 from pathlib import Path
 
 import joblib
@@ -33,7 +30,6 @@ h1, h2, h3 {color:#1F2937;}
 """, unsafe_allow_html=True)
 
 
-# ------------------------------------------------------------------ cached loading
 @st.cache_data
 def load_data():
     df = pd.read_csv(BASE / "Churn_Modelling.csv").drop(columns=["RowNumber", "CustomerId", "Surname"])
@@ -69,7 +65,7 @@ res, models, ann = load_artifacts()
 table, results = res["table"], res["results"]
 recommended = res["recommended"]
 
-# ------------------------------------------------------------------ sidebar navigation
+
 st.sidebar.title("📉 Churn Analytics")
 page = st.sidebar.radio("Navigate", ["Overview", "Exploratory Data Analysis", "Model Comparison",
                                      "Predict Customer Churn", "Methodology & Limitations"])
@@ -81,7 +77,7 @@ def churn_rate_by(data, col):
     return (data.groupby(col)["Exited"].mean() * 100).reset_index(name="Churn rate (%)")
 
 
-# ================================================================== A. OVERVIEW
+
 if page == "Overview":
     st.title("Customer Churn Prediction")
     st.caption("Predicting which bank customers are likely to leave, and comparing machine-learning models.")
@@ -121,7 +117,7 @@ if page == "Overview":
     with st.expander("Preview the dataset"):
         st.dataframe(df.drop(columns="Status").head(20))
 
-# ================================================================== B. EDA
+
 elif page == "Exploratory Data Analysis":
     st.title("Exploratory Data Analysis")
 
@@ -197,7 +193,7 @@ elif page == "Exploratory Data Analysis":
                    "No two input features are strongly correlated, so multicollinearity is not a concern. "
                    "Correlation only measures *linear* relationships: NumOfProducts has a U-shaped link to churn that this misses.")
 
-# ================================================================== C. MODEL COMPARISON
+
 elif page == "Model Comparison":
     st.title("Model Comparison")
     st.caption(f"All metrics below are measured on the same held-out test set of {res['test_size']:,} customers, "
@@ -268,7 +264,7 @@ elif page == "Model Comparison":
     st.caption("Importance = how much a feature reduces impurity across the tree(s). It shows what the model *uses*, "
                "not a cause of churn. One-hot columns such as Geography_Germany are shown separately.")
 
-# ================================================================== D. PREDICT
+
 elif page == "Predict Customer Churn":
     st.title("Predict Customer Churn")
     model_name = st.selectbox("Model", list(table.index), index=list(table.index).index(recommended),
@@ -325,7 +321,7 @@ elif page == "Predict Customer Churn":
                 rows.append({"Model": name, "Prediction": "Churn" if lab else "Stay", "Churn probability": f"{p:.1%}"})
             st.dataframe(pd.DataFrame(rows), hide_index=True)
 
-# ================================================================== E. METHODOLOGY
+
 else:
     st.title("Methodology & Limitations")
     st.subheader("Workflow")
